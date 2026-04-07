@@ -33,6 +33,7 @@ Rectangle {
     property color panelColor: rogueMode ? "#2f101626" : (isNight ? "#2a101a33" : "#221a2633")
     property color overlayTint: rogueMode ? "#60110c2b" : (isNight ? "#50101830" : "#301a2430")
     property color textColor: rogueMode ? "#d9f7ff" : "#ffffff"
+    property string avatarSourcePath: "images/avatar-fallback.svg"
     TextConstants {
         id: textConstants
     }
@@ -80,6 +81,28 @@ Rectangle {
         triedVideoCount = triedVideoCount + 1
         return resolveVideoAt(selectedVideoIndex)
     }
+
+    function avatarSourceForIndex(index) {
+        if (index < 0 || index >= userModel.count)
+            return "images/avatar-fallback.svg"
+        var entry = null
+        try {
+            entry = userModel.get(index)
+        } catch (e) {
+            entry = null
+        }
+        if (entry && entry.icon && String(entry.icon).length > 0)
+            return entry.icon
+        if (entry && entry.name && String(entry.name).length > 0)
+            return "/var/lib/AccountsService/icons/" + entry.name
+        return "images/avatar-fallback.svg"
+    }
+
+    function refreshAvatar() {
+        avatarSourcePath = avatarSourceForIndex(user.currentIndex)
+    }
+
+    Component.onCompleted: refreshAvatar()
 
     // Fallback static image
     Image {
@@ -253,7 +276,6 @@ Rectangle {
                         highlighted: session.highlightedIndex === index
                         hoverEnabled: session.hoverEnabled
                         onClicked: {
-                            ava.source = "/var/lib/AccountsService/icons/" + user.currentText
                             session.currentIndex = index
                             session.popup.close()
                         }
@@ -401,7 +423,7 @@ Rectangle {
                         anchors.fill: parent
                         onClicked: {
                             user.currentIndex = index
-                            ava.source = "/var/lib/AccountsService/icons/" + user.currentText
+                            refreshAvatar()
                             listuser.visible = false
                             ava.visible = true
                             userModel.lastIndex = index
@@ -445,10 +467,10 @@ Rectangle {
                 Behavior on scale {
                     NumberAnimation { duration: 150; easing.type: Easing.OutQuad }
                 }
-                source: "/var/lib/AccountsService/icons/" + user.currentText
+                source: avatarSourcePath
                 onStatusChanged: {
-                    if (status == Image.Error)
-                        return source = "images/avatar-fallback.svg"
+                    if (status == Image.Error && source !== "images/avatar-fallback.svg")
+                        avatarSourcePath = "images/avatar-fallback.svg"
                 }
                 MouseArea {
                     anchors.fill: ava
@@ -470,6 +492,7 @@ Rectangle {
                 currentIndex: userModel.lastIndex
                 model: userModel
                 visible: false
+                onCurrentIndexChanged: refreshAvatar()
             }
             Text {
                 id: usernametext
