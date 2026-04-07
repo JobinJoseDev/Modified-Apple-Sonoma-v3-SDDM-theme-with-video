@@ -16,6 +16,12 @@ Rectangle {
     property int imageFadeIn: 200
     property int imageFadeOut: 200
     property bool softwareRendering: false
+    property bool enableVideo: String(config.enableVideo || "true").toLowerCase() === "true"
+    property bool enableBlur: String(config.enableBlur || "true").toLowerCase() === "true"
+    property real blurRadius: Number(config.blurRadius || 16)
+    property var configuredVideos: String(config.videoFiles || "COD01.mp4,4MC130.mp4,Jpn01.mp4").split(",")
+    property int selectedVideoIndex: configuredVideos.length > 0 ? Math.floor(Math.random() * configuredVideos.length) : -1
+    property int triedVideoCount: 0
     TextConstants {
         id: textConstants
     }
@@ -41,12 +47,22 @@ Rectangle {
         }
     }
 
-    // List of videos to choose from
-    property var videoList: [
-        Qt.resolvedUrl("COD01.mp4"),
-        Qt.resolvedUrl("4MC130.mp4"),
-        Qt.resolvedUrl("Jpn01.mp4")
-    ]
+    function resolveVideoAt(index) {
+        if (index < 0 || index >= configuredVideos.length)
+            return ""
+        var value = String(configuredVideos[index]).trim()
+        if (!value.length)
+            return ""
+        return Qt.resolvedUrl(value)
+    }
+
+    function selectNextVideo() {
+        if (configuredVideos.length === 0)
+            return ""
+        selectedVideoIndex = (selectedVideoIndex + 1) % configuredVideos.length
+        triedVideoCount = triedVideoCount + 1
+        return resolveVideoAt(selectedVideoIndex)
+    }
 
     // Fallback static image
     Image {
@@ -54,7 +70,7 @@ Rectangle {
         anchors.fill: parent
         fillMode: Image.PreserveAspectCrop
         source: config.background || "qrc:/images/fallback.jpg"
-        visible: videoPlayer.playbackState !== MediaPlayer.PlayingState
+        visible: !enableVideo || videoPlayer.playbackState !== MediaPlayer.PlayingState
         z: 0
         asynchronous: true
         cache: true
@@ -66,13 +82,27 @@ Rectangle {
         anchors.fill: parent
         fillMode: Image.PreserveAspectCrop
         z: 0
+        visible: enableVideo
         source: MediaPlayer {
             id: videoPlayer
-            source: videoList[Math.floor(Math.random() * videoList.length)] // Random video
-            autoPlay: true
+            source: resolveVideoAt(selectedVideoIndex)
+            autoPlay: enableVideo
             muted: true // Audio disabled as requested
             loops: MediaPlayer.Infinite
-            onError: console.log("Video MediaPlayer error:", error, errorString)
+            onError: {
+                console.log("Video MediaPlayer error:", error, errorString)
+                if (triedVideoCount < configuredVideos.length - 1) {
+                    var nextSource = selectNextVideo()
+                    if (nextSource.length > 0) {
+                        source = nextSource
+                        play()
+                    } else {
+                        enableVideo = false
+                    }
+                } else {
+                    enableVideo = false
+                }
+            }
             onStatusChanged: console.log("Video MediaPlayer status:", status)
             onPlaybackStateChanged: console.log("Video MediaPlayer playback state:", playbackState)
             Component.onCompleted: console.log("Selected video:", source)
@@ -90,8 +120,9 @@ Rectangle {
     FastBlur {
         anchors.fill: parent
         source: videoOutput
-        radius: 16
+        radius: blurRadius
         visible: listuser.visible ? false : true
+        enabled: enableBlur
         layer.enabled: true
         layer.effect: OpacityMask {
             maskSource: maskOfBlur
@@ -207,106 +238,24 @@ Rectangle {
                 }
             }
 
-            Row {
+            PowerActionsRow {
                 id: actionRow
-                spacing: 20
                 anchors.right: parent.right
-
-                Repeater {
-                    model: ListModel {
-                        ListElement { iconBase: "system-shutdown"; tooltip: "Shutdown"; action: "powerOff" }
-                        ListElement { iconBase: "system-reboot"; tooltip: "Reboot"; action: "reboot" }
-                        ListElement { iconBase: "system-suspend"; tooltip: "Suspend"; action: "suspend" }
-                        ListElement { iconBase: "conf"; tooltip: "Settings"; action: "quit" }
-                    }
-
-                    Rectangle {
-                        width: 32
-                        height: 32
-                        color: "#80000000"
-                        radius: 5
-
-                        Image {
-                            id: icon
-                            width: 24
-                            height: 24
-                            source: "images/" + model.iconBase + ".svg"
-                            fillMode: Image.PreserveAspectFit
-                            anchors.centerIn: parent
-                        }
-
-                        MouseArea {
-                            id: mouseArea
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            onEntered: icon.source = "images/" + model.iconBase + "-hover.svg"
-                            onExited: icon.source = "images/" + model.iconBase + ".svg"
-                            onClicked: {
-                                icon.source = "images/" + model.iconBase + "-pressed.svg"
-                                if (model.action === "powerOff") sddm.powerOff()
-                                else if (model.action === "reboot") sddm.reboot()
-                                else if (model.action === "suspend") sddm.suspend()
-                                else if (model.action === "quit") Qt.quit()
-                            }
-                        }
-
-                        ToolTip {
-                            text: model.tooltip
-                            visible: mouseArea.containsMouse
-                            delay: 500
-                        }
-                    }
-                }
+                onPowerOffRequested: sddm.powerOff()
+                onRebootRequested: sddm.reboot()
+                onSuspendRequested: sddm.suspend()
+                onQuitRequested: Qt.quit()
             }
         }
     }
 
     // Date and Time Display
-    Item {
+    DateTimeDisplay {
         id: dateTimeBlock
         anchors.top: parent.top
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.topMargin: 100
-        width: 400
-        height: 120
-
-        Column {
-            id: dateTimeColumn
-            spacing: 10
-            width: parent.width
-            anchors.horizontalCenter: parent.horizontalCenter
-
-            Text {
-                id: dateText
-                width: parent.width
-                font.pixelSize: 22
-                color: "white"
-                horizontalAlignment: Text.AlignHCenter
-                text: Qt.formatDate(new Date(), "dddd, dd MMMM yyyy")
-                Timer {
-                    interval: 60000
-                    running: true
-                    repeat: true
-                    onTriggered: dateText.text = Qt.formatDate(new Date(), "dddd, dd MMMM yyyy")
-                }
-            }
-
-            Text {
-                id: clockText
-                width: parent.width
-                font.pixelSize: 48
-                font.bold: true
-                color: "white"
-                horizontalAlignment: Text.AlignHCenter
-                text: Qt.formatTime(new Date(), "hh:mm AP")
-                Timer {
-                    interval: 60000
-                    running: true
-                    repeat: true
-                    onTriggered: clockText.text = Qt.formatTime(new Date(), "hh:mm AP")
-                }
-            }
-        }
+        textColor: "white"
     }
 
     // User Login Section
