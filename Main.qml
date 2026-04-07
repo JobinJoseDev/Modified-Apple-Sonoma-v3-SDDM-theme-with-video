@@ -19,6 +19,7 @@ Rectangle {
     property int imageFadeOut: 200
     property bool softwareRendering: false
     property bool enableVideo: String(config.enableVideo || "false").toLowerCase() === "true"
+    property bool runtimeVideoEnabled: true
     property bool enableBlur: String(config.enableBlur || "true").toLowerCase() === "true"
     property real blurRadius: Number(config.blurRadius || 16)
     property var configuredVideos: parseVideoConfig(String(config.videoFiles || ""))
@@ -26,6 +27,7 @@ Rectangle {
     property var videoList: discoveredVideos.length > 0 ? discoveredVideos : configuredVideos
     property int selectedVideoIndex: videoList.length > 0 ? Math.floor(Math.random() * videoList.length) : -1
     property int triedVideoCount: 0
+    property bool videoPlaybackActive: runtimeVideoEnabled && videoList.length > 0 && (enableVideo || discoveredVideos.length > 0)
     property bool rogueMode: String(config.rogueMode || "false").toLowerCase() === "true"
     property bool showIntro: String(config.showIntro || "true").toLowerCase() === "true"
     property bool uiReady: !showIntro
@@ -103,11 +105,24 @@ Rectangle {
             var fileName = videoFolderModel.get(i, "fileName")
             if (!fileName || fileName === ".gitkeep")
                 continue
+            var lowerName = String(fileName).toLowerCase()
+            var supported = lowerName.endsWith(".mp4") ||
+                            lowerName.endsWith(".webm") ||
+                            lowerName.endsWith(".mkv") ||
+                            lowerName.endsWith(".mov")
+            if (!supported)
+                continue
             autoFound.push(Qt.resolvedUrl("videos/" + fileName))
         }
         discoveredVideos = autoFound
         selectedVideoIndex = videoList.length > 0 ? Math.floor(Math.random() * videoList.length) : -1
         triedVideoCount = 0
+        runtimeVideoEnabled = true
+        if (videoPlaybackActive) {
+            videoPlayer.source = resolveVideoAt(selectedVideoIndex)
+            if (videoPlayer.source && String(videoPlayer.source).length > 0)
+                videoPlayer.play()
+        }
     }
 
     function avatarSourceForIndex(index) {
@@ -138,11 +153,18 @@ Rectangle {
     FolderListModel {
         id: videoFolderModel
         folder: Qt.resolvedUrl("videos")
-        nameFilters: ["*.mp4", "*.webm", "*.mkv", "*.mov"]
+        nameFilters: ["*"]
         showDirs: false
         showFiles: true
         sortField: FolderListModel.Name
         onCountChanged: refreshVideoSources()
+    }
+
+    Timer {
+        interval: 200
+        running: true
+        repeat: false
+        onTriggered: refreshVideoSources()
     }
 
     // Fallback static image
@@ -151,7 +173,7 @@ Rectangle {
         anchors.fill: parent
         fillMode: Image.PreserveAspectCrop
         source: config.background || "qrc:/images/fallback.jpg"
-        visible: !enableVideo || videoPlayer.playbackState !== MediaPlayer.PlayingState
+        visible: !videoPlaybackActive || videoPlayer.playbackState !== MediaPlayer.PlayingState
         z: 0
         asynchronous: true
         cache: true
@@ -200,11 +222,11 @@ Rectangle {
         anchors.fill: parent
         fillMode: Image.PreserveAspectCrop
         z: 0
-        visible: enableVideo
+        visible: videoPlaybackActive
         source: MediaPlayer {
             id: videoPlayer
             source: resolveVideoAt(selectedVideoIndex)
-            autoPlay: enableVideo
+            autoPlay: videoPlaybackActive
             muted: true // Audio disabled as requested
             loops: MediaPlayer.Infinite
             onError: {
@@ -215,10 +237,10 @@ Rectangle {
                         source = nextSource
                         play()
                     } else {
-                        enableVideo = false
+                        runtimeVideoEnabled = false
                     }
                 } else {
-                    enableVideo = false
+                    runtimeVideoEnabled = false
                 }
             }
             onStatusChanged: console.log("Video MediaPlayer status:", status)

@@ -84,10 +84,10 @@ rogueMode=false
 ### Video folder workflow (Git-safe)
 
 1. Put your personal video files into `videos/` (example: `videos/myclip.mp4`).
-2. Set `enableVideo=true` in `theme.conf`.
-3. Test with `sddm-greeter --test-mode --theme /absolute/path/to/Apple-Sonoma-v3`.
+2. Test with `sddm-greeter --test-mode --theme /absolute/path/to/Apple-Sonoma-v3`.
 
 The theme auto-loads all `*.mp4`, `*.webm`, `*.mkv`, and `*.mov` files in `videos/`.
+If `videos/` contains files, video mode auto-enables even when `enableVideo=false`.
 
 `videos/` is ignored by Git (except `videos/.gitkeep`), so your large/private media will not be pushed to GitHub.
 
