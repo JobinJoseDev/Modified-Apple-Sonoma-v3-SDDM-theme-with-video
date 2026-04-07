@@ -4,6 +4,7 @@ import QtQuick.Controls 2.1
 import QtGraphicalEffects 1.15
 import QtQuick.Layouts 1.2
 import QtQuick.Controls.Styles 1.4
+import Qt.labs.folderlistmodel 2.1
 import "components"
 
 Rectangle {
@@ -17,11 +18,13 @@ Rectangle {
     property int imageFadeIn: 200
     property int imageFadeOut: 200
     property bool softwareRendering: false
-    property bool enableVideo: String(config.enableVideo || "true").toLowerCase() === "true"
+    property bool enableVideo: String(config.enableVideo || "false").toLowerCase() === "true"
     property bool enableBlur: String(config.enableBlur || "true").toLowerCase() === "true"
     property real blurRadius: Number(config.blurRadius || 16)
-    property var configuredVideos: String(config.videoFiles || "COD01.mp4,4MC130.mp4,Jpn01.mp4").split(",")
-    property int selectedVideoIndex: configuredVideos.length > 0 ? Math.floor(Math.random() * configuredVideos.length) : -1
+    property var configuredVideos: parseVideoConfig(String(config.videoFiles || ""))
+    property var discoveredVideos: []
+    property var videoList: discoveredVideos.length > 0 ? discoveredVideos : configuredVideos
+    property int selectedVideoIndex: videoList.length > 0 ? Math.floor(Math.random() * videoList.length) : -1
     property int triedVideoCount: 0
     property bool rogueMode: String(config.rogueMode || "false").toLowerCase() === "true"
     property bool showIntro: String(config.showIntro || "true").toLowerCase() === "true"
@@ -66,20 +69,45 @@ Rectangle {
     }
 
     function resolveVideoAt(index) {
-        if (index < 0 || index >= configuredVideos.length)
+        if (index < 0 || index >= videoList.length)
             return ""
-        var value = String(configuredVideos[index]).trim()
+        var value = String(videoList[index]).trim()
         if (!value.length)
             return ""
-        return Qt.resolvedUrl(value)
+        return value
     }
 
     function selectNextVideo() {
-        if (configuredVideos.length === 0)
+        if (videoList.length === 0)
             return ""
-        selectedVideoIndex = (selectedVideoIndex + 1) % configuredVideos.length
+        selectedVideoIndex = (selectedVideoIndex + 1) % videoList.length
         triedVideoCount = triedVideoCount + 1
         return resolveVideoAt(selectedVideoIndex)
+    }
+
+    function parseVideoConfig(raw) {
+        var values = String(raw).split(",")
+        var parsed = []
+        for (var i = 0; i < values.length; ++i) {
+            var value = String(values[i]).trim()
+            if (!value.length)
+                continue
+            parsed.push(Qt.resolvedUrl(value))
+        }
+        return parsed
+    }
+
+    function refreshVideoSources() {
+        var autoFound = []
+        for (var i = 0; i < videoFolderModel.count; ++i) {
+            var fileName = videoFolderModel.get(i, "fileName")
+            if (!fileName || fileName === ".gitkeep")
+                continue
+            autoFound.push(Qt.resolvedUrl("videos/" + fileName))
+        }
+        discoveredVideos = autoFound
+        selectedVideoIndex = videoList.length > 0 ? Math.floor(Math.random() * videoList.length) : -1
+        triedVideoCount = 0
     }
 
     function avatarSourceForIndex(index) {
@@ -102,7 +130,20 @@ Rectangle {
         avatarSourcePath = avatarSourceForIndex(user.currentIndex)
     }
 
-    Component.onCompleted: refreshAvatar()
+    Component.onCompleted: {
+        refreshAvatar()
+        refreshVideoSources()
+    }
+
+    FolderListModel {
+        id: videoFolderModel
+        folder: Qt.resolvedUrl("videos")
+        nameFilters: ["*.mp4", "*.webm", "*.mkv", "*.mov"]
+        showDirs: false
+        showFiles: true
+        sortField: FolderListModel.Name
+        onCountChanged: refreshVideoSources()
+    }
 
     // Fallback static image
     Image {
@@ -168,7 +209,7 @@ Rectangle {
             loops: MediaPlayer.Infinite
             onError: {
                 console.log("Video MediaPlayer error:", error, errorString)
-                if (triedVideoCount < configuredVideos.length - 1) {
+                if (triedVideoCount < videoList.length - 1) {
                     var nextSource = selectNextVideo()
                     if (nextSource.length > 0) {
                         source = nextSource

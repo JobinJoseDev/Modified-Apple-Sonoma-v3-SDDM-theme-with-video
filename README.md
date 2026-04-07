@@ -6,6 +6,7 @@ Apple-Sonoma-v3 is a custom SDDM theme with:
 - Day/night + optional "rogue mode" palette
 - Intro animation
 - Portable avatar fallback logic (works across usernames/machines)
+- Auto-discovered local videos from `videos/` folder
 
 ## Compatibility
 
@@ -75,10 +76,20 @@ rogueMode=false
 ### Config notes
 
 - `background`: fallback image used when video is disabled/unavailable.
-- `videoFiles`: comma-separated files relative to theme root.
+- `videoFiles`: optional fallback list (comma-separated) used when `videos/` folder is empty.
 - `enableVideo=false`: default safe mode for clean deploys without video assets.
 - `rogueMode=true`: starts with rogue palette enabled.
 - Runtime toggle: press `Ctrl+Alt+R` in the greeter.
+
+### Video folder workflow (Git-safe)
+
+1. Put your personal video files into `videos/` (example: `videos/myclip.mp4`).
+2. Set `enableVideo=true` in `theme.conf`.
+3. Test with `sddm-greeter --test-mode --theme /absolute/path/to/Apple-Sonoma-v3`.
+
+The theme auto-loads all `*.mp4`, `*.webm`, `*.mkv`, and `*.mov` files in `videos/`.
+
+`videos/` is ignored by Git (except `videos/.gitkeep`), so your large/private media will not be pushed to GitHub.
 
 ## Portability notes
 
@@ -93,7 +104,8 @@ This avoids hard dependency on a single username and prevents broken-avatar UI o
 - `Cannot open .../icons/<user>`:
   - Non-fatal; fallback avatar should display.
 - `Resource not found` for videos:
-  - Verify filenames in `videoFiles` exist in theme root.
+  - Verify there is at least one supported video file in `videos/`.
+  - Or provide fallback entries in `videoFiles`.
   - Or set `enableVideo=false`.
 - Wayland `requestActivate` warnings:
   - Benign in test mode.
