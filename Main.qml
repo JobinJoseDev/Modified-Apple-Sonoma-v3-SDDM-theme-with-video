@@ -43,9 +43,9 @@ Rectangle {
 
     // List of videos to choose from
     property var videoList: [
-        "file:///usr/share/sddm/themes/Apple-Sonoma-v3/COD01.mp4",
-        "file:///usr/share/sddm/themes/Apple-Sonoma-v3/4MC130.mp4",
-        "file:///usr/share/sddm/themes/Apple-Sonoma-v3/Jpn01.mp4"
+        Qt.resolvedUrl("COD01.mp4"),
+        Qt.resolvedUrl("4MC130.mp4"),
+        Qt.resolvedUrl("Jpn01.mp4")
     ]
 
     // Fallback static image
@@ -200,7 +200,8 @@ Rectangle {
                 Text {
                     id: kb
                     color: "#eff0f1"
-                    text: keyboard.layouts[keyboard.currentLayout].shortName
+                    text: (keyboard.layouts && keyboard.layouts.length > keyboard.currentLayout) ?
+                              keyboard.layouts[keyboard.currentLayout].shortName : ""
                     font.pointSize: 12
                     font.weight: Font.DemiBold
                 }
@@ -317,7 +318,7 @@ Rectangle {
         anchors.bottom: parent.bottom
         anchors.bottomMargin: 40
         color: "transparent"
-        Column {
+        Item {
             height: parent.height
             width: parent.width
             ListView {
@@ -429,7 +430,7 @@ Rectangle {
                 source: "/var/lib/AccountsService/icons/" + user.currentText
                 onStatusChanged: {
                     if (status == Image.Error)
-                        return source = "images/.face.icon"
+                        return source = "images/avatar-fallback.svg"
                 }
                 MouseArea {
                     anchors.fill: ava
