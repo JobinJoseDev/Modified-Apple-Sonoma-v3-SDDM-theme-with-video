@@ -27,6 +27,10 @@ Row {
             height: root.itemSize
             color: root.itemColor
             radius: 5
+            scale: mouseArea.containsMouse ? 1.06 : 1.0
+            Behavior on scale {
+                NumberAnimation { duration: 120; easing.type: Easing.OutQuad }
+            }
 
             Image {
                 id: icon

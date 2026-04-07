@@ -9,6 +9,7 @@ import "components"
 Rectangle {
     width: 640
     height: 480
+    focus: true
     LayoutMirroring.enabled: Qt.locale().textDirection === Qt.RightToLeft
     LayoutMirroring.childrenInherit: true
     property int sizeAvatar: 80
@@ -22,6 +23,16 @@ Rectangle {
     property var configuredVideos: String(config.videoFiles || "COD01.mp4,4MC130.mp4,Jpn01.mp4").split(",")
     property int selectedVideoIndex: configuredVideos.length > 0 ? Math.floor(Math.random() * configuredVideos.length) : -1
     property int triedVideoCount: 0
+    property bool rogueMode: String(config.rogueMode || "false").toLowerCase() === "true"
+    property bool showIntro: String(config.showIntro || "true").toLowerCase() === "true"
+    property bool uiReady: !showIntro
+    property int introDuration: Number(config.introDurationMs || 2200)
+    property int currentHour: (new Date()).getHours()
+    property bool isNight: currentHour >= 19 || currentHour < 6
+    property color accentColor: rogueMode ? "#38f0ff" : (isNight ? "#89a8ff" : "#ffffff")
+    property color panelColor: rogueMode ? "#2f101626" : (isNight ? "#2a101a33" : "#221a2633")
+    property color overlayTint: rogueMode ? "#60110c2b" : (isNight ? "#50101830" : "#301a2430")
+    property color textColor: rogueMode ? "#d9f7ff" : "#ffffff"
     TextConstants {
         id: textConstants
     }
@@ -44,6 +55,12 @@ Rectangle {
             password.text = ""
             password.focus = false
             errorMsgContainer.visible = true
+        }
+    }
+    Keys.onPressed: {
+        if (event.key === Qt.Key_R && (event.modifiers & Qt.ControlModifier) && (event.modifiers & Qt.AltModifier)) {
+            rogueMode = !rogueMode
+            event.accepted = true
         }
     }
 
@@ -74,6 +91,43 @@ Rectangle {
         z: 0
         asynchronous: true
         cache: true
+    }
+
+    Rectangle {
+        id: cinematicOverlay
+        anchors.fill: parent
+        color: overlayTint
+        visible: showIntro
+        opacity: uiReady ? 0.12 : 1.0
+        z: 3
+    }
+
+    Rectangle {
+        id: introCurtain
+        anchors.fill: parent
+        color: "#d0000000"
+        visible: showIntro && !uiReady
+        z: 5
+        opacity: 1
+    }
+
+    SequentialAnimation {
+        id: introAnimation
+        running: showIntro
+        NumberAnimation {
+            target: introCurtain
+            property: "opacity"
+            from: 1
+            to: 0
+            duration: introDuration
+            easing.type: Easing.InOutQuad
+        }
+        ScriptAction {
+            script: {
+                uiReady = true
+                introCurtain.visible = false
+            }
+        }
     }
 
     // Video background with random selection
@@ -150,6 +204,9 @@ Rectangle {
         anchors.top: parent.top
         anchors.right: parent.right
         anchors.margins: 20
+        opacity: uiReady ? 1 : 0
+        transform: Translate { y: uiReady ? 0 : -20 }
+        Behavior on opacity { NumberAnimation { duration: 450; easing.type: Easing.OutCubic } }
 
         Column {
             id: controlsColumn
@@ -162,7 +219,7 @@ Rectangle {
 
                 Text {
                     text: "Session:"
-                    color: "white"
+                    color: textColor
                     font.pointSize: 12
                 }
 
@@ -177,12 +234,14 @@ Rectangle {
                     background: Rectangle {
                         implicitWidth: parent.width
                         implicitHeight: parent.height
-                        color: "#50000000"
+                        color: panelColor
                         radius: 5
+                        border.width: rogueMode ? 1 : 0
+                        border.color: accentColor
                     }
                     contentItem: Text {
                         text: session.displayText
-                        color: "white"
+                        color: textColor
                         font.pointSize: 12
                         horizontalAlignment: Text.AlignLeft
                         verticalAlignment: Text.AlignVCenter
@@ -230,7 +289,7 @@ Rectangle {
 
                 Text {
                     id: kb
-                    color: "#eff0f1"
+                    color: textColor
                     text: (keyboard.layouts && keyboard.layouts.length > keyboard.currentLayout) ?
                               keyboard.layouts[keyboard.currentLayout].shortName : ""
                     font.pointSize: 12
@@ -241,6 +300,7 @@ Rectangle {
             PowerActionsRow {
                 id: actionRow
                 anchors.right: parent.right
+                itemColor: panelColor
                 onPowerOffRequested: sddm.powerOff()
                 onRebootRequested: sddm.reboot()
                 onSuspendRequested: sddm.suspend()
@@ -255,7 +315,10 @@ Rectangle {
         anchors.top: parent.top
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.topMargin: 100
-        textColor: "white"
+        opacity: uiReady ? 1 : 0
+        transform: Translate { y: uiReady ? 0 : -16 }
+        Behavior on opacity { NumberAnimation { duration: 500; easing.type: Easing.OutCubic } }
+        textColor: textColor
     }
 
     // User Login Section
@@ -267,6 +330,9 @@ Rectangle {
         anchors.bottom: parent.bottom
         anchors.bottomMargin: 40
         color: "transparent"
+        opacity: uiReady ? 1 : 0
+        transform: Translate { y: uiReady ? 0 : 24 }
+        Behavior on opacity { NumberAnimation { duration: 600; easing.type: Easing.OutCubic } }
         Item {
             height: parent.height
             width: parent.width
@@ -324,7 +390,7 @@ Rectangle {
                     }
                     Text {
                         text: model.name
-                        color: "white"
+                        color: textColor
                         font.bold: true
                         font.pixelSize: sizeAvatar/6
                         anchors.verticalCenter: parent.verticalCenter
@@ -376,6 +442,9 @@ Rectangle {
                 layer.effect: OpacityMask {
                     maskSource: mask
                 }
+                Behavior on scale {
+                    NumberAnimation { duration: 150; easing.type: Easing.OutQuad }
+                }
                 source: "/var/lib/AccountsService/icons/" + user.currentText
                 onStatusChanged: {
                     if (status == Image.Error)
@@ -383,6 +452,9 @@ Rectangle {
                 }
                 MouseArea {
                     anchors.fill: ava
+                    hoverEnabled: true
+                    onEntered: ava.scale = 1.05
+                    onExited: ava.scale = 1.0
                     onClicked: {
                         listuser.visible = true
                         ava.visible = false
@@ -410,7 +482,7 @@ Rectangle {
                 font.capitalization: Font.Capitalize
                 font.weight: Font.DemiBold
                 visible: listuser.visible ? false : true
-                color: "white"
+                color: textColor
                 layer.enabled: true
                 layer.effect: DropShadow {
                     horizontalOffset: 1
@@ -426,7 +498,7 @@ Rectangle {
                 anchors.bottomMargin: greetingLabel.height*2
                 height: 32
                 width: 250
-                color: "#fff"
+                color: textColor
                 echoMode: TextInput.Password
                 focus: true
                 placeholderText: textConstants.password
@@ -495,7 +567,7 @@ Rectangle {
             Label {
                 id: greetingLabel
                 text: "Enter Password"
-                color: "#fff"
+                color: textColor
                 style: Text.Normal
                 visible: listuser.visible ? false : true
                 font.pointSize: 8
